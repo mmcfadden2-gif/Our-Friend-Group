@@ -1,556 +1,877 @@
-import { useState, useEffect } from "react";
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FriendCal — Shared Group Calendar</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
 
-const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-const DAYS_SHORT = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-const uid = () => Math.random().toString(36).substr(2, 9);
+  * { margin: 0; padding: 0; box-sizing: border-box; }
 
-const CATEGORIES = {
-  birthday: { label: "Birthday", color: "#ef4444", emoji: "🎂", bg: "rgba(239,68,68,0.12)" },
-  school: { label: "School/Work", color: "#3b82f6", emoji: "📚", bg: "rgba(59,130,246,0.12)" },
-  social: { label: "Social", color: "#f59e0b", emoji: "🎉", bg: "rgba(245,158,11,0.12)" },
-  health: { label: "Health/Fitness", color: "#10b981", emoji: "💪", bg: "rgba(16,185,129,0.12)" },
-  travel: { label: "Travel", color: "#8b5cf6", emoji: "✈️", bg: "rgba(139,92,246,0.12)" },
-  personal: { label: "Personal", color: "#ec4899", emoji: "🏠", bg: "rgba(236,72,153,0.12)" },
-  other: { label: "Other", color: "#94a3b8", emoji: "📌", bg: "rgba(148,163,184,0.12)" },
+  :root {
+    --bg: #0f0f13;
+    --surface: #1a1a24;
+    --surface2: #22223a;
+    --border: #2a2a45;
+    --text: #e8e8f0;
+    --text-dim: #8888a8;
+    --social: #4a90ff;
+    --birthday: #ffc940;
+    --school: #34d399;
+    --work: #f472b6;
+    --health: #a78bfa;
+    --other: #94a3b8;
+    --accent: #6c5ce7;
+  }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Header ── */
+  header {
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #1a1a2e 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    backdrop-filter: blur(20px);
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 22px;
+    font-weight: 800;
+    background: linear-gradient(135deg, var(--social), var(--birthday), var(--school));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .logo svg { filter: drop-shadow(0 0 8px rgba(106,92,231,.5)); }
+  .header-actions { display: flex; gap: 10px; }
+  .btn {
+    padding: 10px 20px;
+    border: none;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all .2s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn:hover { transform: translateY(-1px); filter: brightness(1.1); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .btn-gold { background: linear-gradient(135deg, #ffc940, #f59e0b); color: #1a1a24; }
+  .btn-sm { padding: 6px 14px; font-size: 12px; }
+  .btn-danger { background: #ef4444; color: #fff; }
+
+  /* ── Layout ── */
+  .app { display: flex; height: calc(100vh - 65px); }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: 300px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .sidebar-section { padding: 20px; border-bottom: 1px solid var(--border); }
+  .sidebar-section h3 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--text-dim);
+    margin-bottom: 14px;
+  }
+
+  /* Members */
+  .member {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+  }
+  .avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 13px;
+    color: #fff;
+    flex-shrink: 0;
+  }
+  .member-info { flex: 1; }
+  .member-name { font-size: 14px; font-weight: 500; }
+  .member-bday { font-size: 11px; color: var(--text-dim); }
+
+  /* Legend */
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    font-size: 14px;
+  }
+  .legend-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+
+  /* Reminders */
+  .reminder-card {
+    background: var(--surface2);
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 10px;
+    border-left: 4px solid;
+    animation: slideIn .3s ease;
+  }
+  @keyframes slideIn { from { opacity:0; transform:translateX(-10px); } to { opacity:1; transform:translateX(0); } }
+  .reminder-card.birthday { border-color: var(--birthday); }
+  .reminder-card.social { border-color: var(--social); }
+  .reminder-card.school { border-color: var(--school); }
+  .reminder-card.work { border-color: var(--work); }
+  .reminder-card.health { border-color: var(--health); }
+  .reminder-card.other { border-color: var(--other); }
+  .reminder-title { font-weight: 600; font-size: 14px; }
+  .reminder-date { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+  .reminder-countdown {
+    display: inline-block;
+    background: rgba(255,255,255,.08);
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    margin-top: 6px;
+  }
+
+  /* ── Calendar ── */
+  .calendar-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .cal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 28px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  .cal-month { font-size: 24px; font-weight: 700; }
+  .cal-nav { display: flex; gap: 8px; }
+  .cal-nav button {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 18px;
+    transition: all .2s;
+  }
+  .cal-nav button:hover { background: var(--accent); border-color: var(--accent); }
+
+  .cal-grid-wrap { flex:1; overflow-y:auto; padding: 16px 20px; }
+  .cal-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+  .cal-weekdays span {
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    padding: 6px;
+  }
+  .cal-days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+  }
+  .cal-day {
+    min-height: 90px;
+    background: var(--surface);
+    border-radius: 10px;
+    padding: 8px;
+    cursor: pointer;
+    transition: all .2s;
+    border: 1px solid transparent;
+    position: relative;
+  }
+  .cal-day:hover { border-color: var(--accent); background: var(--surface2); }
+  .cal-day.today { border-color: var(--accent); box-shadow: 0 0 20px rgba(108,92,231,.2); }
+  .cal-day.other-month { opacity: .3; }
+  .cal-day-num {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .cal-day.today .cal-day-num {
+    background: var(--accent);
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+  }
+  .cal-event {
+    font-size: 11px;
+    padding: 3px 6px;
+    border-radius: 4px;
+    margin-bottom: 2px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    transition: filter .2s;
+  }
+  .cal-event:hover { filter: brightness(1.2); }
+  .cal-event.social { background: rgba(74,144,255,.25); color: var(--social); }
+  .cal-event.birthday { background: rgba(255,201,64,.2); color: var(--birthday); }
+  .cal-event.school { background: rgba(52,211,153,.2); color: var(--school); }
+  .cal-event.work { background: rgba(244,114,182,.2); color: var(--work); }
+  .cal-event.health { background: rgba(167,139,250,.2); color: var(--health); }
+  .cal-event.other { background: rgba(148,163,184,.2); color: var(--other); }
+
+  /* ── Modal ── */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.7);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+    animation: fadeIn .2s;
+  }
+  @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    width: 460px;
+    max-height: 85vh;
+    overflow-y: auto;
+    padding: 28px;
+    animation: scaleIn .25s;
+  }
+  @keyframes scaleIn { from { transform:scale(.9); opacity:0; } to { transform:scale(1); opacity:1; } }
+  .modal h2 { font-size: 20px; margin-bottom: 20px; }
+  .modal label { display: block; font-size: 13px; font-weight: 500; color: var(--text-dim); margin-bottom: 6px; margin-top: 14px; }
+  .modal input, .modal select, .modal textarea {
+    width: 100%;
+    padding: 10px 14px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    outline: none;
+    transition: border-color .2s;
+  }
+  .modal input:focus, .modal select:focus, .modal textarea:focus { border-color: var(--accent); }
+  .modal-actions { display: flex; gap: 10px; margin-top: 24px; justify-content: flex-end; }
+
+  /* Share Code Box */
+  .share-box {
+    background: var(--surface2);
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    text-align: center;
+  }
+  .share-code {
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: 6px;
+    color: var(--accent);
+    margin: 16px 0;
+    font-family: monospace;
+  }
+  .share-link {
+    background: var(--bg);
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    color: var(--text-dim);
+    word-break: break-all;
+    margin: 12px 0;
+  }
+  .copied-toast {
+    position: fixed;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--accent);
+    color: #fff;
+    padding: 10px 24px;
+    border-radius: 10px;
+    font-weight: 600;
+    font-size: 14px;
+    z-index: 300;
+    animation: toastIn .3s ease;
+  }
+  @keyframes toastIn { from { opacity:0; transform:translate(-50%,20px); } to { opacity:1; transform:translate(-50%,0); } }
+
+  /* Notification Banner */
+  .notif-banner {
+    background: linear-gradient(135deg, rgba(255,201,64,.15), rgba(255,201,64,.05));
+    border: 1px solid rgba(255,201,64,.3);
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin: 16px 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    animation: slideDown .4s ease;
+  }
+  @keyframes slideDown { from { opacity:0; transform:translateY(-10px); } to { opacity:1; transform:translateY(0); } }
+  .notif-banner .icon { font-size: 28px; }
+  .notif-banner .text { flex: 1; }
+  .notif-banner .title { font-weight: 700; font-size: 14px; color: var(--birthday); }
+  .notif-banner .sub { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+
+  /* Event detail popover */
+  .event-detail {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 50;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    min-width: 200px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.4);
+  }
+  .event-detail h4 { font-size: 14px; margin-bottom: 6px; }
+  .event-detail p { font-size: 12px; color: var(--text-dim); margin: 3px 0; }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .sidebar { display: none; }
+    .cal-day { min-height: 60px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="url(#g)" stroke-width="2" stroke-linecap="round"><defs><linearGradient id="g" x1="0" y1="0" x2="24" y2="24"><stop stop-color="#4a90ff"/><stop offset=".5" stop-color="#ffc940"/><stop offset="1" stop-color="#34d399"/></linearGradient></defs><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="12" cy="16" r="2"/></svg>
+    FriendCal
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-outline" onclick="openShareModal()">🔗 Share Calendar</button>
+    <button class="btn btn-outline" onclick="openJoinModal()">📥 Join Calendar</button>
+    <button class="btn btn-primary" onclick="openAddEvent()">+ Add Event</button>
+  </div>
+</header>
+
+<div class="app">
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-section">
+      <h3>👥 Group Members</h3>
+      <div id="members-list"></div>
+      <button class="btn btn-outline btn-sm" style="margin-top:10px;width:100%" onclick="openAddMember()">+ Add Member</button>
+    </div>
+    <div class="sidebar-section">
+      <h3>🏷️ Event Types</h3>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--social)"></div> Social</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--birthday)"></div> Birthday</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--school)"></div> School</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--work)"></div> Work</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--health)"></div> Health</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--other)"></div> Other</div>
+    </div>
+    <div class="sidebar-section">
+      <h3>🔔 Upcoming Reminders</h3>
+      <div id="reminders-list"></div>
+    </div>
+  </aside>
+
+  <!-- Calendar -->
+  <main class="calendar-area">
+    <div id="notif-area"></div>
+    <div class="cal-header">
+      <div class="cal-month" id="cal-month-title"></div>
+      <div style="display:flex;gap:12px;align-items:center">
+        <button class="btn btn-outline btn-sm" onclick="goToday()">Today</button>
+        <div class="cal-nav">
+          <button onclick="changeMonth(-1)">‹</button>
+          <button onclick="changeMonth(1)">›</button>
+        </div>
+      </div>
+    </div>
+    <div class="cal-grid-wrap">
+      <div class="cal-weekdays">
+        <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+      </div>
+      <div class="cal-days" id="cal-days"></div>
+    </div>
+  </main>
+</div>
+
+<!-- Modal container -->
+<div id="modal-root"></div>
+<!-- Toast container -->
+<div id="toast-root"></div>
+
+<script>
+// ══════════════════════════════════════════
+// DATA STORE (in-memory)
+// ══════════════════════════════════════════
+const COLORS = ['#6c5ce7','#e17055','#00b894','#fdcb6e','#e84393','#0984e3','#d63031','#00cec9'];
+
+let calendarData = {
+  id: generateCode(),
+  name: "Our Friend Group",
+  members: [
+    { name: "Alex", birthday: "1999-03-15", color: COLORS[0] },
+    { name: "Jordan", birthday: "2000-07-22", color: COLORS[1] },
+    { name: "Sam", birthday: "1998-11-08", color: COLORS[2] },
+    { name: "Taylor", birthday: "2001-01-30", color: COLORS[3] },
+  ],
+  events: [
+    { id: 1, title: "Alex's Birthday 🎂", date: "2026-03-15", type: "birthday", desc: "Surprise party at 7pm!", creator: "Jordan" },
+    { id: 2, title: "Group Movie Night", date: "2026-02-20", type: "social", desc: "Watching new Marvel movie", creator: "Sam" },
+    { id: 3, title: "Midterms Study Session", date: "2026-02-24", type: "school", desc: "Library 2nd floor, 4pm", creator: "Alex" },
+    { id: 4, title: "Beach Day 🏖️", date: "2026-02-28", type: "social", desc: "Meet at parking lot 10am", creator: "Taylor" },
+    { id: 5, title: "Jordan's Birthday 🎉", date: "2026-07-22", type: "birthday", desc: "Dinner reservations at 8pm", creator: "Alex" },
+    { id: 6, title: "Yoga Class", date: "2026-02-18", type: "health", desc: "Community center 9am", creator: "Sam" },
+    { id: 7, title: "Team Project Due", date: "2026-02-25", type: "school", desc: "Submit by midnight", creator: "Alex" },
+    { id: 8, title: "Game Night 🎮", date: "2026-03-01", type: "social", desc: "Bring snacks!", creator: "Jordan" },
+    { id: 9, title: "Sam's Birthday 🎂", date: "2026-11-08", type: "birthday", desc: "Karaoke night!", creator: "Taylor" },
+    { id: 10, title: "Taylor's Birthday 🥳", date: "2026-01-30", type: "birthday", desc: "Brunch at 11am", creator: "Alex" },
+    { id: 11, title: "Part-time Shift", date: "2026-02-19", type: "work", desc: "Cover shift for Jamie", creator: "Jordan" },
+    { id: 12, title: "Friendsgiving", date: "2026-02-22", type: "social", desc: "Potluck at Sam's place 5pm", creator: "Sam" },
+  ]
 };
 
-const MEMBER_COLORS = ["#6366f1","#ec4899","#14b8a6","#f59e0b","#ef4444","#8b5cf6","#06b6d4","#84cc16","#f97316","#a855f7"];
+let currentDate = new Date();
+let viewYear = currentDate.getFullYear();
+let viewMonth = currentDate.getMonth();
+let nextEventId = 100;
 
-const initMembers = [
-  { id: "me", name: "You", color: MEMBER_COLORS[0], birthday: "1997-06-12", isMe: true },
-  { id: "2", name: "Alex", color: MEMBER_COLORS[1], birthday: "1995-03-15" },
-  { id: "3", name: "Jordan", color: MEMBER_COLORS[2], birthday: "1993-02-28" },
-  { id: "4", name: "Sam", color: MEMBER_COLORS[3], birthday: "1998-07-04" },
-];
-
-const initEvents = [
-  { id: "e1", title: "Team Standup", date: "2026-02-18", time: "09:00", category: "school", memberId: "2", memberName: "Alex" },
-  { id: "e2", title: "Gym Session", date: "2026-02-20", time: "18:00", category: "health", memberId: "me", memberName: "You" },
-  { id: "e3", title: "Movie Night", date: "2026-02-22", time: "20:00", category: "social", memberId: "2", memberName: "Alex" },
-  { id: "e4", title: "Coffee Chat", date: "2026-02-19", time: "10:00", category: "social", memberId: "3", memberName: "Jordan" },
-  { id: "e5", title: "Book Club", date: "2026-02-25", time: "19:00", category: "social", memberId: "3", memberName: "Jordan" },
-  { id: "e6", title: "Hiking Trip", date: "2026-02-21", time: "07:00", category: "health", memberId: "4", memberName: "Sam" },
-  { id: "e7", title: "Dinner Party", date: "2026-02-27", time: "19:30", category: "social", memberId: "4", memberName: "Sam" },
-  { id: "e8", title: "Midterm Exam", date: "2026-02-23", time: "10:00", category: "school", memberId: "3", memberName: "Jordan" },
-  { id: "e9", title: "Flight to NYC", date: "2026-02-26", time: "06:00", category: "travel", memberId: "2", memberName: "Alex" },
-  { id: "e10", title: "Dentist Appt", date: "2026-02-24", time: "14:00", category: "personal", memberId: "4", memberName: "Sam" },
-  { id: "e11", title: "Group Brunch", date: "2026-02-22", time: "11:00", category: "social", memberId: "me", memberName: "You" },
-  { id: "e12", title: "Yoga Class", date: "2026-02-19", time: "07:00", category: "health", memberId: "me", memberName: "You" },
-  { id: "e13", title: "Study Session", date: "2026-02-20", time: "14:00", category: "school", memberId: "me", memberName: "You" },
-];
-
-const initReminders = [
-  { id: "r1", from: "Alex", to: "Everyone", message: "Movie night Friday at 8! Don't forget 🍿", date: "2026-02-17", read: false, eventTitle: "Movie Night" },
-  { id: "r2", from: "Sam", to: "Everyone", message: "Who's in for the hiking trip Saturday? 🥾", date: "2026-02-17", read: false, eventTitle: "Hiking Trip" },
-];
-
-const initGroupCode = "FRNDCAL-" + Math.random().toString(36).substr(2, 6).toUpperCase();
-
-export default function FriendCal() {
-  const [members, setMembers] = useState(initMembers);
-  const [events, setEvents] = useState(initEvents);
-  const [reminders, setReminders] = useState(initReminders);
-  const [currentDate, setCurrentDate] = useState(new Date(2026, 1, 17));
-  const [selectedDate, setSelectedDate] = useState("2026-02-17");
-  const [view, setView] = useState("calendar");
-  const [visibleMembers, setVisibleMembers] = useState(new Set(initMembers.map(m => m.id)));
-  const [visibleCats, setVisibleCats] = useState(new Set(Object.keys(CATEGORIES)));
-  const [modal, setModal] = useState(null);
-  const [notification, setNotification] = useState(null);
-  const [groupCode] = useState(initGroupCode);
-  const [calendarName, setCalendarName] = useState("Our Friend Group");
-
-  const [nMember, setNMember] = useState({ name: "", birthday: "" });
-  const [nEvent, setNEvent] = useState({ title: "", date: "", time: "", category: "other", memberId: "me" });
-  const [nReminder, setNReminder] = useState({ message: "", eventTitle: "", toAll: true, toId: "" });
-  const [importText, setImportText] = useState("");
-
-  const year = currentDate.getFullYear();
-  const month = currentDate.getMonth();
-  const todayStr = "2026-02-17";
-
-  const notify = (msg) => { setNotification(msg); setTimeout(() => setNotification(null), 3000); };
-  const dateStr = (d) => `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const firstDay = new Date(year, month, 1).getDay();
-  const cells = [...Array(firstDay).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
-
-  const getMemberColor = (mid) => members.find(m => m.id === mid)?.color || "#94a3b8";
-
-  const getEventsForDate = (ds) => {
-    let evts = events.filter(e => e.date === ds && visibleMembers.has(e.memberId) && visibleCats.has(e.category));
-    members.forEach(m => {
-      if (!m.birthday || !visibleMembers.has(m.id) || !visibleCats.has("birthday")) return;
-      if (m.birthday.slice(5) === ds.slice(5)) {
-        evts.push({ id: `bd-${m.id}`, title: `${m.name}'s Birthday!`, date: ds, time: "00:00", category: "birthday", memberId: m.id, memberName: m.name, isBirthday: true });
-      }
-    });
-    return evts.sort((a, b) => a.time.localeCompare(b.time));
-  };
-
-  const getUpcomingBirthdays = () => {
-    const today = new Date(2026, 1, 17);
-    return members.map(m => {
-      if (!m.birthday) return null;
-      const [, bm, bd] = m.birthday.split("-").map(Number);
-      let next = new Date(today.getFullYear(), bm - 1, bd);
-      if (next < today) next = new Date(today.getFullYear() + 1, bm - 1, bd);
-      return { ...m, nextBirthday: next, daysUntil: Math.ceil((next - today) / 86400000) };
-    }).filter(Boolean).sort((a, b) => a.daysUntil - b.daysUntil);
-  };
-
-  const upcomingBdays = getUpcomingBirthdays();
-  const unreadCount = reminders.filter(r => !r.read).length;
-  const totalEvents = events.length;
-
-  const toggleMember = (id) => setVisibleMembers(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const toggleCat = (c) => setVisibleCats(p => { const n = new Set(p); n.has(c) ? n.delete(c) : n.add(c); return n; });
-
-  const addMember = () => {
-    if (!nMember.name) return;
-    const m = { id: uid(), name: nMember.name, color: MEMBER_COLORS[members.length % MEMBER_COLORS.length], birthday: nMember.birthday, isMe: false };
-    setMembers(p => [...p, m]);
-    setVisibleMembers(p => new Set([...p, m.id]));
-    setNMember({ name: "", birthday: "" });
-    setModal(null);
-    notify(`${m.name} joined the calendar!`);
-  };
-
-  const addEvent = () => {
-    if (!nEvent.title || !nEvent.date) return;
-    const m = members.find(x => x.id === nEvent.memberId) || members[0];
-    setEvents(p => [...p, { id: uid(), title: nEvent.title, date: nEvent.date, time: nEvent.time || "12:00", category: nEvent.category, memberId: m.id, memberName: m.name }]);
-    setNEvent({ title: "", date: "", time: "", category: "other", memberId: "me" });
-    setModal(null);
-    notify("Event added to shared calendar!");
-  };
-
-  const sendReminder = () => {
-    if (!nReminder.message) return;
-    const target = nReminder.toAll ? "Everyone" : (members.find(m => m.id === nReminder.toId)?.name || "Everyone");
-    setReminders(p => [{ id: uid(), from: "You", to: target, message: nReminder.message, date: todayStr, read: false, eventTitle: nReminder.eventTitle }, ...p]);
-    setNReminder({ message: "", eventTitle: "", toAll: true, toId: "" });
-    setModal(null);
-    notify(`Reminder sent to ${target}!`);
-  };
-
-  const markRead = (id) => setReminders(p => p.map(r => r.id === id ? { ...r, read: true } : r));
-  const markAllRead = () => setReminders(p => p.map(r => ({ ...r, read: true })));
-  const removeEvent = (eid) => setEvents(p => p.filter(e => e.id !== eid));
-  const removeMember = (mid) => { setMembers(p => p.filter(m => m.id !== mid)); setEvents(p => p.filter(e => e.memberId !== mid)); setVisibleMembers(p => { const n = new Set(p); n.delete(mid); return n; }); };
-
-  const importCalendar = () => {
-    if (!importText.trim()) return;
-    const lines = importText.trim().split("\n");
-    const evts = [];
-    lines.forEach(l => {
-      const p = l.split(",").map(s => s.trim());
-      if (p.length >= 2) {
-        const cat = p[3] && CATEGORIES[p[3]] ? p[3] : "other";
-        const mName = p[4] || "You";
-        const m = members.find(x => x.name.toLowerCase() === mName.toLowerCase()) || members[0];
-        evts.push({ id: uid(), title: p[0], date: p[1], time: p[2] || "12:00", category: cat, memberId: m.id, memberName: m.name });
-      }
-    });
-    if (evts.length) { setEvents(p => [...p, ...evts]); notify(`${evts.length} events added!`); }
-    setImportText(""); setModal(null);
-  };
-
-  // Styles
-  const S = {
-    input: { width: "100%", padding: "10px 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.05)", color: "#e0e7ff", fontSize: 14, outline: "none", boxSizing: "border-box", marginBottom: 12 },
-    btnP: { padding: "10px 20px", borderRadius: 10, border: "none", background: "linear-gradient(135deg, #6366f1, #8b5cf6)", color: "white", fontWeight: 600, cursor: "pointer", fontSize: 14 },
-    btnS: { padding: "10px 20px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)", background: "transparent", color: "#c7d2fe", cursor: "pointer", fontSize: 14 },
-    card: { background: "rgba(255,255,255,0.03)", borderRadius: 14, border: "1px solid rgba(255,255,255,0.06)", padding: 16 },
-    sel: { width: "100%", padding: "10px 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(15,10,46,0.9)", color: "#e0e7ff", fontSize: 14, outline: "none", boxSizing: "border-box", marginBottom: 12 },
-  };
-
-  const Modal = ({ title, onClose, children }) => (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(6px)" }}>
-      <div style={{ background: "linear-gradient(135deg, #1e1b4b, #1a1040)", borderRadius: 18, padding: 28, width: "92%", maxWidth: 460, border: "1px solid rgba(255,255,255,0.1)", maxHeight: "85vh", overflowY: "auto" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-          <h3 style={{ margin: 0, color: "#e0e7ff", fontSize: 18 }}>{title}</h3>
-          <button onClick={onClose} style={{ background: "none", border: "none", color: "#94a3b8", fontSize: 22, cursor: "pointer" }}>✕</button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-
-  const Avatar = ({ member, size = 32 }) => (
-    <div style={{ width: size, height: size, borderRadius: size * 0.28, background: `linear-gradient(135deg, ${member.color}, ${member.color}88)`, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: size * 0.42, color: "white", flexShrink: 0, border: member.isMe ? "2px solid rgba(255,255,255,0.3)" : "none" }}>
-      {member.name[0]}
-    </div>
-  );
-
-  return (
-    <div style={{ minHeight: "100vh", background: "linear-gradient(135deg, #0f0a2e 0%, #1a1145 50%, #0f172a 100%)", color: "#e0e7ff", fontFamily: "'Inter', -apple-system, sans-serif" }}>
-      {notification && (
-        <div style={{ position: "fixed", top: 20, left: "50%", transform: "translateX(-50%)", background: "linear-gradient(135deg, #6366f1, #8b5cf6)", color: "white", padding: "12px 28px", borderRadius: 12, zIndex: 2000, fontWeight: 500, boxShadow: "0 8px 32px rgba(99,102,241,0.4)", fontSize: 14 }}>{notification}</div>
-      )}
-
-      {/* Header */}
-      <div style={{ padding: "14px 24px", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{ width: 38, height: 38, borderRadius: 10, background: "linear-gradient(135deg, #6366f1, #ec4899)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>📅</div>
-            <div>
-              <div style={{ fontSize: 20, fontWeight: 800, background: "linear-gradient(135deg, #c7d2fe, #f0abfc)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>{calendarName}</div>
-              <div style={{ fontSize: 11, color: "#64748b", display: "flex", alignItems: "center", gap: 6 }}>
-                <span style={{ display: "flex" }}>{members.slice(0, 5).map(m => <span key={m.id} style={{ width: 14, height: 14, borderRadius: "50%", background: m.color, marginRight: -4, border: "1.5px solid #1a1145" }} />)}</span>
-                <span style={{ marginLeft: 4 }}>{members.length} members • {totalEvents} events</span>
-              </div>
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
-            {[
-              { k: "calendar", icon: "📅", label: "Calendar" },
-              { k: "birthdays", icon: "🎂", label: "Birthdays" },
-              { k: "reminders", icon: "🔔", label: "Reminders" },
-              { k: "members", icon: "👥", label: "Members" },
-              { k: "share", icon: "🔗", label: "Invite" },
-            ].map(v => (
-              <button key={v.k} onClick={() => setView(v.k)} style={{
-                padding: "7px 13px", borderRadius: 8, border: "none", cursor: "pointer", fontWeight: 500, fontSize: 13, position: "relative",
-                background: view === v.k ? "rgba(99,102,241,0.25)" : "transparent", color: view === v.k ? "#c7d2fe" : "#64748b",
-              }}>
-                {v.icon} {v.label}
-                {v.k === "reminders" && unreadCount > 0 && <span style={{ position: "absolute", top: 1, right: 1, width: 16, height: 16, borderRadius: "50%", background: "#ef4444", color: "white", fontSize: 9, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700 }}>{unreadCount}</span>}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div style={{ maxWidth: 1200, margin: "0 auto", padding: "20px 24px" }}>
-
-        {/* Birthday Alert */}
-        {upcomingBdays.length > 0 && upcomingBdays[0].daysUntil <= 7 && (
-          <div style={{ background: "linear-gradient(135deg, rgba(239,68,68,0.12), rgba(236,72,153,0.12))", border: "1px solid rgba(239,68,68,0.2)", borderRadius: 14, padding: "14px 20px", marginBottom: 20, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 28 }}>🎉</span>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 600, color: "#fca5a5" }}>
-                {upcomingBdays[0].daysUntil === 0 ? `Today is ${upcomingBdays[0].name}'s birthday!` : `${upcomingBdays[0].name}'s birthday in ${upcomingBdays[0].daysUntil} day${upcomingBdays[0].daysUntil > 1 ? "s" : ""}!`}
-              </div>
-              <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2 }}>{new Date(upcomingBdays[0].nextBirthday).toLocaleDateString("en-US", { month: "long", day: "numeric" })}</div>
-            </div>
-            <button onClick={() => { setNReminder({ message: `Happy Birthday ${upcomingBdays[0].name}! 🎂🎉`, eventTitle: "Birthday", toAll: true, toId: "" }); setModal("reminder"); }} style={{ ...S.btnP, fontSize: 12, padding: "8px 14px" }}>Send Wish 🎁</button>
-          </div>
-        )}
-
-        {/* ============ CALENDAR ============ */}
-        {view === "calendar" && (
-          <div style={{ display: "grid", gridTemplateColumns: "270px 1fr", gap: 20 }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              {/* Categories */}
-              <div style={S.card}>
-                <div style={{ fontWeight: 600, fontSize: 11, marginBottom: 10, color: "#64748b", textTransform: "uppercase", letterSpacing: 1.2 }}>Categories</div>
-                {Object.entries(CATEGORIES).map(([k, v]) => (
-                  <div key={k} onClick={() => toggleCat(k)} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 0", cursor: "pointer", fontSize: 13, opacity: visibleCats.has(k) ? 1 : 0.3 }}>
-                    <span style={{ width: 14, height: 14, borderRadius: 4, background: visibleCats.has(k) ? v.color : "transparent", border: `2px solid ${v.color}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 8, color: "white", flexShrink: 0 }}>{visibleCats.has(k) && "✓"}</span>
-                    {v.emoji} {v.label}
-                  </div>
-                ))}
-              </div>
-              {/* Members */}
-              <div style={S.card}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                  <span style={{ fontWeight: 600, fontSize: 11, color: "#64748b", textTransform: "uppercase", letterSpacing: 1.2 }}>Members</span>
-                  <button onClick={() => setModal("addMember")} style={{ background: "rgba(99,102,241,0.2)", border: "none", color: "#a5b4fc", borderRadius: 6, width: 24, height: 24, cursor: "pointer", fontSize: 13 }}>+</button>
-                </div>
-                {members.map(m => (
-                  <div key={m.id} onClick={() => toggleMember(m.id)} style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 0", cursor: "pointer", fontSize: 13, opacity: visibleMembers.has(m.id) ? 1 : 0.3 }}>
-                    <Avatar member={m} size={22} />
-                    <span>{m.name}{m.isMe ? " (you)" : ""}</span>
-                  </div>
-                ))}
-              </div>
-              <button onClick={() => { setNEvent({ title: "", date: selectedDate || "", time: "", category: "other", memberId: "me" }); setModal("addEvent"); }} style={{ ...S.btnP, width: "100%" }}>+ Add Event</button>
-              <button onClick={() => setModal("import")} style={{ ...S.btnS, width: "100%", fontSize: 13 }}>📤 Import Events</button>
-
-              {/* Day detail */}
-              {selectedDate && (
-                <div style={S.card}>
-                  <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 10 }}>{new Date(selectedDate + "T12:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}</div>
-                  {getEventsForDate(selectedDate).length === 0 ? (
-                    <div style={{ color: "#64748b", fontSize: 13 }}>No events</div>
-                  ) : getEventsForDate(selectedDate).map(e => {
-                    const cat = CATEGORIES[e.category] || CATEGORIES.other;
-                    const m = members.find(x => x.id === e.memberId);
-                    return (
-                      <div key={e.id} style={{ padding: "10px 12px", borderRadius: 10, background: cat.bg, borderLeft: `3px solid ${cat.color}`, marginBottom: 6, position: "relative" }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-                          <div>
-                            <div style={{ fontWeight: 600, fontSize: 13, color: cat.color }}>{cat.emoji} {e.title}</div>
-                            <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4, fontSize: 11, color: "#94a3b8" }}>
-                              {m && <Avatar member={m} size={16} />}
-                              <span>{e.memberName}</span>
-                              <span>•</span>
-                              <span>{e.time !== "00:00" ? e.time : "All day"}</span>
-                            </div>
-                          </div>
-                          {!e.isBirthday && <button onClick={() => removeEvent(e.id)} style={{ background: "none", border: "none", color: "#64748b", cursor: "pointer", fontSize: 12 }}>✕</button>}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Calendar Grid */}
-            <div style={{ ...S.card, padding: 20 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-                <button onClick={() => setCurrentDate(new Date(year, month - 1, 1))} style={{ background: "rgba(255,255,255,0.05)", border: "none", color: "#c7d2fe", borderRadius: 8, width: 36, height: 36, cursor: "pointer", fontSize: 18 }}>‹</button>
-                <span style={{ fontWeight: 700, fontSize: 18 }}>{MONTHS[month]} {year}</span>
-                <button onClick={() => setCurrentDate(new Date(year, month + 1, 1))} style={{ background: "rgba(255,255,255,0.05)", border: "none", color: "#c7d2fe", borderRadius: 8, width: 36, height: 36, cursor: "pointer", fontSize: 18 }}>›</button>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 3 }}>
-                {DAYS_SHORT.map(d => <div key={d} style={{ textAlign: "center", padding: "8px 0", color: "#64748b", fontSize: 11, fontWeight: 600 }}>{d}</div>)}
-                {cells.map((day, i) => {
-                  if (!day) return <div key={`e-${i}`} />;
-                  const ds = dateStr(day);
-                  const evts = getEventsForDate(ds);
-                  const isToday = ds === todayStr;
-                  const isSel = ds === selectedDate;
-                  return (
-                    <div key={ds} onClick={() => setSelectedDate(ds)} style={{
-                      minHeight: 82, padding: 4, borderRadius: 10, cursor: "pointer",
-                      border: isSel ? "1px solid rgba(99,102,241,0.5)" : "1px solid transparent",
-                      background: isToday ? "rgba(99,102,241,0.08)" : isSel ? "rgba(99,102,241,0.04)" : "rgba(255,255,255,0.008)",
-                      transition: "all 0.15s"
-                    }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "1px 4px" }}>
-                        <span style={{ fontSize: 12, fontWeight: isToday ? 700 : 400, color: isToday ? "#a5b4fc" : "#94a3b8", display: "flex", alignItems: "center", gap: 3 }}>
-                          {isToday && <span style={{ width: 5, height: 5, borderRadius: "50%", background: "#6366f1" }} />}
-                          {day}
-                        </span>
-                        {evts.length > 0 && (
-                          <div style={{ display: "flex", marginLeft: "auto" }}>
-                            {[...new Set(evts.map(e => e.memberId))].slice(0, 3).map(mid => {
-                              const m = members.find(x => x.id === mid);
-                              return m ? <span key={mid} style={{ width: 12, height: 12, borderRadius: "50%", background: m.color, marginLeft: -3, border: "1.5px solid #1a1145" }} /> : null;
-                            })}
-                          </div>
-                        )}
-                      </div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 2 }}>
-                        {evts.slice(0, 3).map(e => {
-                          const cat = CATEGORIES[e.category] || CATEGORIES.other;
-                          return (
-                            <div key={e.id} style={{ fontSize: 10, padding: "2px 5px", borderRadius: 4, background: cat.bg, color: cat.color, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontWeight: 500, borderLeft: `2px solid ${cat.color}` }}>
-                              {e.isBirthday ? "🎂 " : ""}{e.title}
-                            </div>
-                          );
-                        })}
-                        {evts.length > 3 && <div style={{ fontSize: 9, color: "#64748b", paddingLeft: 4 }}>+{evts.length - 3}</div>}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <div style={{ display: "flex", gap: 12, marginTop: 16, flexWrap: "wrap", justifyContent: "center" }}>
-                {Object.entries(CATEGORIES).map(([k, v]) => (
-                  <div key={k} style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "#64748b" }}>
-                    <span style={{ width: 10, height: 10, borderRadius: 3, background: v.color }} />{v.label}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ============ BIRTHDAYS ============ */}
-        {view === "birthdays" && (
-          <div style={{ maxWidth: 640 }}>
-            <h2 style={{ fontSize: 22, fontWeight: 700, marginBottom: 20 }}>🎂 Group Birthdays</h2>
-            {upcomingBdays.map(m => (
-              <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 16, ...S.card, marginBottom: 10, borderLeft: `4px solid ${CATEGORIES.birthday.color}` }}>
-                <Avatar member={m} size={50} />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 600, fontSize: 15 }}>{m.name}{m.isMe ? " (you)" : ""}</div>
-                  <div style={{ fontSize: 13, color: "#94a3b8" }}>{new Date(m.nextBirthday).toLocaleDateString("en-US", { month: "long", day: "numeric" })} • Turning {new Date(m.nextBirthday).getFullYear() - parseInt(m.birthday.slice(0, 4))}</div>
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
-                  <span style={{ padding: "5px 14px", borderRadius: 20, fontWeight: 600, fontSize: 13, background: m.daysUntil <= 7 ? CATEGORIES.birthday.bg : "rgba(99,102,241,0.12)", color: m.daysUntil <= 7 ? CATEGORIES.birthday.color : "#a5b4fc" }}>
-                    {m.daysUntil === 0 ? "Today! 🎉" : `${m.daysUntil} days`}
-                  </span>
-                  <button onClick={() => { setNReminder({ message: `Happy Birthday ${m.name}! 🎂🎉`, eventTitle: "Birthday", toAll: true, toId: "" }); setModal("reminder"); }} style={{ background: "none", border: "none", color: "#a5b4fc", cursor: "pointer", fontSize: 11, textDecoration: "underline" }}>Notify group</button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* ============ REMINDERS ============ */}
-        {view === "reminders" && (
-          <div style={{ maxWidth: 640 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, flexWrap: "wrap", gap: 8 }}>
-              <h2 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>🔔 Group Reminders</h2>
-              <div style={{ display: "flex", gap: 8 }}>
-                {unreadCount > 0 && <button onClick={markAllRead} style={{ ...S.btnS, fontSize: 12, padding: "6px 14px" }}>Mark all read</button>}
-                <button onClick={() => { setNReminder({ message: "", eventTitle: "", toAll: true, toId: "" }); setModal("reminder"); }} style={{ ...S.btnP, fontSize: 12, padding: "8px 16px" }}>+ Send Reminder</button>
-              </div>
-            </div>
-            {reminders.length === 0 ? (
-              <div style={{ ...S.card, textAlign: "center", padding: 40, color: "#64748b" }}>
-                <div style={{ fontSize: 40, marginBottom: 10 }}>🔕</div>No reminders yet
-              </div>
-            ) : reminders.map(r => (
-              <div key={r.id} onClick={() => markRead(r.id)} style={{ ...S.card, marginBottom: 10, cursor: "pointer", borderLeft: `4px solid ${r.read ? "#334155" : "#6366f1"}`, opacity: r.read ? 0.55 : 1, transition: "opacity 0.2s" }}>
-                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <div>
-                    <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>
-                      <strong style={{ color: r.read ? "#94a3b8" : "#a5b4fc" }}>{r.from}</strong> → <strong>{r.to}</strong>
-                      {r.eventTitle && <span style={{ marginLeft: 6, padding: "2px 8px", borderRadius: 4, background: "rgba(99,102,241,0.1)", fontSize: 11 }}>Re: {r.eventTitle}</span>}
-                    </div>
-                    <div style={{ fontSize: 14, lineHeight: 1.5 }}>{r.message}</div>
-                  </div>
-                  <div style={{ fontSize: 11, color: "#64748b", flexShrink: 0, marginLeft: 12 }}>{r.date}</div>
-                </div>
-                {!r.read && <div style={{ fontSize: 10, color: "#6366f1", marginTop: 6 }}>● New</div>}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* ============ MEMBERS ============ */}
-        {view === "members" && (
-          <div style={{ maxWidth: 640 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-              <h2 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>👥 Calendar Members</h2>
-              <button onClick={() => setModal("addMember")} style={S.btnP}>+ Add Member</button>
-            </div>
-            {members.map(m => {
-              const mEvents = events.filter(e => e.memberId === m.id);
-              const catCounts = {};
-              mEvents.forEach(e => { catCounts[e.category] = (catCounts[e.category] || 0) + 1; });
-              return (
-                <div key={m.id} style={{ ...S.card, marginBottom: 10 }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                      <Avatar member={m} size={44} />
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 15 }}>{m.name} {m.isMe && <span style={{ fontSize: 11, color: "#a5b4fc", background: "rgba(99,102,241,0.15)", padding: "2px 8px", borderRadius: 4, marginLeft: 4 }}>You</span>}</div>
-                        <div style={{ fontSize: 12, color: "#94a3b8" }}>
-                          {m.birthday ? `🎂 ${new Date(m.birthday + "T12:00").toLocaleDateString("en-US", { month: "long", day: "numeric" })}` : "No birthday"} • {mEvents.length} events
-                        </div>
-                      </div>
-                    </div>
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <button onClick={() => { setNReminder({ message: "", eventTitle: "", toAll: false, toId: m.id }); setModal("reminder"); }} style={{ background: "rgba(99,102,241,0.1)", border: "none", color: "#a5b4fc", borderRadius: 8, padding: "6px 10px", cursor: "pointer", fontSize: 12 }}>🔔</button>
-                      {!m.isMe && <button onClick={() => removeMember(m.id)} style={{ background: "rgba(239,68,68,0.1)", border: "none", color: "#f87171", borderRadius: 8, padding: "6px 10px", cursor: "pointer", fontSize: 12 }}>✕</button>}
-                    </div>
-                  </div>
-                  <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
-                    {Object.entries(catCounts).map(([k, v]) => { const cat = CATEGORIES[k] || CATEGORIES.other; return <span key={k} style={{ fontSize: 11, padding: "3px 10px", borderRadius: 6, background: cat.bg, color: cat.color, fontWeight: 500 }}>{cat.emoji} {v}</span>; })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* ============ SHARE/INVITE ============ */}
-        {view === "share" && (
-          <div style={{ maxWidth: 640 }}>
-            <h2 style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>🔗 Invite Friends to Calendar</h2>
-            <p style={{ color: "#94a3b8", fontSize: 14, marginBottom: 24 }}>Share the group code so anyone can join and see everyone's events in one place.</p>
-
-            <div style={{ ...S.card, textAlign: "center", marginBottom: 16 }}>
-              <div style={{ fontSize: 13, color: "#94a3b8", marginBottom: 8 }}>Your shared calendar code</div>
-              <div style={{ background: "rgba(99,102,241,0.1)", border: "1px dashed rgba(99,102,241,0.3)", borderRadius: 12, padding: "16px 20px", fontFamily: "monospace", fontSize: 22, fontWeight: 800, color: "#a5b4fc", letterSpacing: 3, userSelect: "all" }}>{groupCode}</div>
-              <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 14 }}>
-                <button onClick={() => { navigator.clipboard?.writeText(groupCode); notify("Code copied!"); }} style={{ ...S.btnP, fontSize: 13 }}>📋 Copy Code</button>
-                <button onClick={() => { navigator.clipboard?.writeText(`Join our FriendCal group! Code: ${groupCode}`); notify("Invite copied!"); }} style={{ ...S.btnS, fontSize: 13 }}>📤 Copy Invite Message</button>
-              </div>
-            </div>
-
-            <div style={{ ...S.card, marginBottom: 16 }}>
-              <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 6 }}>📋 Calendar Name</div>
-              <div style={{ display: "flex", gap: 8 }}>
-                <input value={calendarName} onChange={e => setCalendarName(e.target.value)} style={{ ...S.input, marginBottom: 0, flex: 1 }} />
-                <button onClick={() => notify("Calendar name updated!")} style={{ ...S.btnP, whiteSpace: "nowrap" }}>Save</button>
-              </div>
-            </div>
-
-            <div style={{ ...S.card }}>
-              <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 6 }}>📤 Bulk Import Events</div>
-              <p style={{ fontSize: 12, color: "#94a3b8", margin: "0 0 12px" }}>Format: <code style={{ background: "rgba(255,255,255,0.05)", padding: "2px 6px", borderRadius: 4 }}>Title, YYYY-MM-DD, HH:MM, category, member_name</code></p>
-              <textarea placeholder={"Study Group, 2026-03-01, 14:00, school, Alex\nBrunch, 2026-03-02, 11:00, social, Sam"} value={importText} onChange={e => setImportText(e.target.value)} rows={4} style={{ ...S.input, resize: "vertical", fontFamily: "monospace" }} />
-              <button onClick={importCalendar} style={{ ...S.btnP, width: "100%" }}>Import Events</button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* ============ MODALS ============ */}
-      {modal === "addMember" && (
-        <Modal title="Add Member" onClose={() => setModal(null)}>
-          <input placeholder="Name" value={nMember.name} onChange={e => setNMember(p => ({ ...p, name: e.target.value }))} style={S.input} />
-          <label style={{ fontSize: 12, color: "#94a3b8", display: "block", marginBottom: 4 }}>Birthday</label>
-          <input type="date" value={nMember.birthday} onChange={e => setNMember(p => ({ ...p, birthday: e.target.value }))} style={S.input} />
-          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
-            <button onClick={() => setModal(null)} style={S.btnS}>Cancel</button>
-            <button onClick={addMember} style={S.btnP}>Add Member</button>
-          </div>
-        </Modal>
-      )}
-
-      {modal === "addEvent" && (
-        <Modal title="Add Event" onClose={() => setModal(null)}>
-          <input placeholder="Event title" value={nEvent.title} onChange={e => setNEvent(p => ({ ...p, title: e.target.value }))} style={S.input} />
-          <select value={nEvent.category} onChange={e => setNEvent(p => ({ ...p, category: e.target.value }))} style={S.sel}>
-            {Object.entries(CATEGORIES).filter(([k]) => k !== "birthday").map(([k, v]) => <option key={k} value={k}>{v.emoji} {v.label}</option>)}
-          </select>
-          <select value={nEvent.memberId} onChange={e => setNEvent(p => ({ ...p, memberId: e.target.value }))} style={S.sel}>
-            {members.map(m => <option key={m.id} value={m.id}>{m.name}{m.isMe ? " (you)" : ""}</option>)}
-          </select>
-          <input type="date" value={nEvent.date} onChange={e => setNEvent(p => ({ ...p, date: e.target.value }))} style={S.input} />
-          <input type="time" value={nEvent.time} onChange={e => setNEvent(p => ({ ...p, time: e.target.value }))} style={S.input} />
-          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
-            <button onClick={() => setModal(null)} style={S.btnS}>Cancel</button>
-            <button onClick={addEvent} style={S.btnP}>Add Event</button>
-          </div>
-        </Modal>
-      )}
-
-      {modal === "reminder" && (
-        <Modal title="🔔 Send Reminder" onClose={() => setModal(null)}>
-          <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-            <button onClick={() => setNReminder(p => ({ ...p, toAll: true, toId: "" }))} style={{ ...nReminder.toAll ? S.btnP : S.btnS, flex: 1, padding: "8px 12px", fontSize: 13 }}>📢 Everyone</button>
-            <button onClick={() => setNReminder(p => ({ ...p, toAll: false }))} style={{ ...!nReminder.toAll ? S.btnP : S.btnS, flex: 1, padding: "8px 12px", fontSize: 13 }}>👤 Specific</button>
-          </div>
-          {!nReminder.toAll && (
-            <select value={nReminder.toId} onChange={e => setNReminder(p => ({ ...p, toId: e.target.value }))} style={S.sel}>
-              <option value="">Select member...</option>
-              {members.filter(m => !m.isMe).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-          )}
-          <input placeholder="Related event (optional)" value={nReminder.eventTitle} onChange={e => setNReminder(p => ({ ...p, eventTitle: e.target.value }))} style={S.input} />
-          <textarea placeholder="Write your message..." value={nReminder.message} onChange={e => setNReminder(p => ({ ...p, message: e.target.value }))} rows={3} style={{ ...S.input, resize: "vertical" }} />
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
-            {["Don't forget! 📌", "See you there! 👋", "Can you make it? 🤔", "Happy Birthday! 🎂🎉", "Running late! ⏰", "Let's reschedule 📅"].map(q => (
-              <button key={q} onClick={() => setNReminder(p => ({ ...p, message: q }))} style={{ fontSize: 11, padding: "4px 10px", borderRadius: 6, background: "rgba(99,102,241,0.1)", border: "none", color: "#a5b4fc", cursor: "pointer" }}>{q}</button>
-            ))}
-          </div>
-          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-            <button onClick={() => setModal(null)} style={S.btnS}>Cancel</button>
-            <button onClick={sendReminder} style={S.btnP}>Send Reminder</button>
-          </div>
-        </Modal>
-      )}
-
-      {modal === "import" && (
-        <Modal title="📤 Import Events" onClose={() => setModal(null)}>
-          <p style={{ fontSize: 13, color: "#94a3b8", marginTop: 0 }}>Format: <code style={{ background: "rgba(255,255,255,0.05)", padding: "2px 6px", borderRadius: 4 }}>Title, Date, Time, Category, Name</code></p>
-          <textarea placeholder={"Study, 2026-03-01, 14:00, school, Alex\nYoga, 2026-03-02, 08:00, health, Sam"} value={importText} onChange={e => setImportText(e.target.value)} rows={5} style={{ ...S.input, resize: "vertical", fontFamily: "monospace" }} />
-          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
-            <button onClick={() => setModal(null)} style={S.btnS}>Cancel</button>
-            <button onClick={importCalendar} style={S.btnP}>Import</button>
-          </div>
-        </Modal>
-      )}
-    </div>
-  );
+// ══════════════════════════════════════════
+// UTILITIES
+// ══════════════════════════════════════════
+function generateCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let c = '';
+  for (let i = 0; i < 8; i++) c += chars[Math.floor(Math.random() * chars.length)];
+  return c.slice(0,4) + '-' + c.slice(4);
 }
+
+function daysUntil(dateStr) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const d = new Date(dateStr + 'T00:00:00'); d.setHours(0,0,0,0);
+  // For birthdays, get the next occurrence
+  const ev = calendarData.events.find(e => e.date === dateStr);
+  if (ev && ev.type === 'birthday') {
+    let bd = new Date(today.getFullYear(), d.getMonth(), d.getDate());
+    if (bd < today) bd.setFullYear(bd.getFullYear() + 1);
+    return Math.ceil((bd - today) / 86400000);
+  }
+  return Math.ceil((d - today) / 86400000);
+}
+
+function formatDate(str) {
+  const d = new Date(str + 'T00:00:00');
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+// ══════════════════════════════════════════
+// RENDER CALENDAR
+// ══════════════════════════════════════════
+function renderCalendar() {
+  document.getElementById('cal-month-title').textContent = `${MONTHS[viewMonth]} ${viewYear}`;
+
+  const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const daysInPrev = new Date(viewYear, viewMonth, 0).getDate();
+  const today = new Date();
+
+  let html = '';
+
+  // Previous month padding
+  for (let i = firstDay - 1; i >= 0; i--) {
+    const d = daysInPrev - i;
+    html += `<div class="cal-day other-month"><div class="cal-day-num">${d}</div></div>`;
+  }
+
+  // Current month
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateStr = `${viewYear}-${String(viewMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const isToday = today.getFullYear() === viewYear && today.getMonth() === viewMonth && today.getDate() === d;
+    const dayEvents = calendarData.events.filter(e => e.date === dateStr);
+
+    html += `<div class="cal-day${isToday ? ' today' : ''}" onclick="openDayView('${dateStr}')">`;
+    html += `<div class="cal-day-num">${d}</div>`;
+    dayEvents.forEach(ev => {
+      html += `<div class="cal-event ${ev.type}" title="${ev.title}\n${ev.desc || ''}">${ev.title}</div>`;
+    });
+    html += '</div>';
+  }
+
+  // Next month padding
+  const totalCells = firstDay + daysInMonth;
+  const remaining = (7 - totalCells % 7) % 7;
+  for (let i = 1; i <= remaining; i++) {
+    html += `<div class="cal-day other-month"><div class="cal-day-num">${i}</div></div>`;
+  }
+
+  document.getElementById('cal-days').innerHTML = html;
+}
+
+function changeMonth(dir) {
+  viewMonth += dir;
+  if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+  if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+  renderCalendar();
+}
+
+function goToday() {
+  viewYear = currentDate.getFullYear();
+  viewMonth = currentDate.getMonth();
+  renderCalendar();
+}
+
+// ══════════════════════════════════════════
+// RENDER SIDEBAR
+// ══════════════════════════════════════════
+function renderMembers() {
+  const el = document.getElementById('members-list');
+  el.innerHTML = calendarData.members.map(m => {
+    const initials = m.name.split(' ').map(w => w[0]).join('').toUpperCase();
+    const bday = m.birthday ? formatDate(m.birthday) : '';
+    return `<div class="member">
+      <div class="avatar" style="background:${m.color}">${initials}</div>
+      <div class="member-info">
+        <div class="member-name">${m.name}</div>
+        <div class="member-bday">${bday ? '🎂 ' + bday : ''}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderReminders() {
+  const el = document.getElementById('reminders-list');
+  const today = new Date(); today.setHours(0,0,0,0);
+
+  // Get upcoming events sorted
+  let upcoming = calendarData.events
+    .map(e => {
+      let eventDate = new Date(e.date + 'T00:00:00');
+      if (e.type === 'birthday') {
+        eventDate = new Date(today.getFullYear(), eventDate.getMonth(), eventDate.getDate());
+        if (eventDate < today) eventDate.setFullYear(eventDate.getFullYear() + 1);
+      }
+      return { ...e, sortDate: eventDate, days: Math.ceil((eventDate - today) / 86400000) };
+    })
+    .filter(e => e.days >= 0 && e.days <= 60)
+    .sort((a, b) => a.days - b.days)
+    .slice(0, 6);
+
+  el.innerHTML = upcoming.map(e => {
+    let countdown = '';
+    if (e.days === 0) countdown = '🔴 TODAY!';
+    else if (e.days === 1) countdown = 'Tomorrow';
+    else if (e.days <= 7) countdown = `${e.days} days away`;
+    else countdown = `${e.days} days away`;
+
+    return `<div class="reminder-card ${e.type}">
+      <div class="reminder-title">${e.title}</div>
+      <div class="reminder-date">${formatDate(e.date)}</div>
+      <div class="reminder-countdown">${countdown}</div>
+    </div>`;
+  }).join('') || '<p style="font-size:13px;color:var(--text-dim)">No upcoming events</p>';
+}
+
+function renderNotifications() {
+  const el = document.getElementById('notif-area');
+  const today = new Date(); today.setHours(0,0,0,0);
+  let banners = '';
+
+  calendarData.events.forEach(e => {
+    if (e.type !== 'birthday') return;
+    let eventDate = new Date(e.date + 'T00:00:00');
+    let bd = new Date(today.getFullYear(), eventDate.getMonth(), eventDate.getDate());
+    if (bd < today) bd.setFullYear(bd.getFullYear() + 1);
+    const days = Math.ceil((bd - today) / 86400000);
+
+    if (days === 0) {
+      banners += `<div class="notif-banner"><div class="icon">🎂</div><div class="text"><div class="title">🎉 It's ${e.title.replace('🎂','').replace('🎉','').replace('🥳','').trim()} today!</div><div class="sub">Don't forget to wish them a happy birthday!</div></div></div>`;
+    } else if (days <= 7) {
+      banners += `<div class="notif-banner"><div class="icon">🔔</div><div class="text"><div class="title">${e.title} in ${days} day${days>1?'s':''}!</div><div class="sub">${e.desc || 'Start planning!'}</div></div></div>`;
+    }
+  });
+
+  // Also check for today's non-birthday events
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+  calendarData.events.filter(e => e.date === todayStr && e.type !== 'birthday').forEach(e => {
+    banners += `<div class="notif-banner" style="background:linear-gradient(135deg,rgba(74,144,255,.1),rgba(74,144,255,.03));border-color:rgba(74,144,255,.3)"><div class="icon">📅</div><div class="text"><div class="title" style="color:var(--social)">Today: ${e.title}</div><div class="sub">${e.desc || ''}</div></div></div>`;
+  });
+
+  el.innerHTML = banners;
+}
+
+// ══════════════════════════════════════════
+// MODALS
+// ══════════════════════════════════════════
+function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
+
+function openAddEvent(prefillDate) {
+  const dateVal = prefillDate || `${viewYear}-${String(viewMonth+1).padStart(2,'0')}-${String(new Date().getDate()).padStart(2,'0')}`;
+  document.getElementById('modal-root').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+      <div class="modal">
+        <h2>✨ Add New Event</h2>
+        <label>Event Title</label>
+        <input id="ev-title" placeholder="e.g. Game Night 🎮">
+        <label>Date</label>
+        <input id="ev-date" type="date" value="${dateVal}">
+        <label>Event Type</label>
+        <select id="ev-type">
+          <option value="social">🔵 Social</option>
+          <option value="birthday">🟡 Birthday</option>
+          <option value="school">🟢 School</option>
+          <option value="work">🩷 Work</option>
+          <option value="health">🟣 Health</option>
+          <option value="other">⚪ Other</option>
+        </select>
+        <label>Description (optional)</label>
+        <textarea id="ev-desc" rows="3" placeholder="Details, time, location..."></textarea>
+        <label>Reminder</label>
+        <select id="ev-remind">
+          <option value="0">Day of event</option>
+          <option value="1">1 day before</option>
+          <option value="3">3 days before</option>
+          <option value="7" selected>1 week before</option>
+        </select>
+        <div class="modal-actions">
+          <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-primary" onclick="saveEvent()">Add Event</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function saveEvent() {
+  const title = document.getElementById('ev-title').value.trim();
+  const date = document.getElementById('ev-date').value;
+  const type = document.getElementById('ev-type').value;
+  const desc = document.getElementById('ev-desc').value.trim();
+  if (!title || !date) return showToast('Please fill in title and date');
+
+  calendarData.events.push({ id: nextEventId++, title, date, type, desc, creator: 'You' });
+  closeModal();
+  renderAll();
+  showToast('✅ Event added!');
+}
+
+function openDayView(dateStr) {
+  const dayEvents = calendarData.events.filter(e => e.date === dateStr);
+  const formatted = formatDate(dateStr);
+
+  let evHtml = dayEvents.length ? dayEvents.map(e => `
+    <div style="display:flex;align-items:center;gap:10px;padding:10px;background:var(--surface2);border-radius:8px;margin-bottom:8px;border-left:4px solid var(--${e.type})">
+      <div style="flex:1">
+        <div style="font-weight:600;font-size:14px">${e.title}</div>
+        <div style="font-size:12px;color:var(--text-dim);margin-top:2px">${e.desc || ''}</div>
+        <div style="font-size:11px;color:var(--text-dim);margin-top:4px">Added by ${e.creator}</div>
+      </div>
+      <button class="btn btn-danger btn-sm" onclick="deleteEvent(${e.id})">✕</button>
+    </div>
+  `).join('') : '<p style="color:var(--text-dim);font-size:14px;text-align:center;padding:20px">No events this day</p>';
+
+  document.getElementById('modal-root').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+      <div class="modal">
+        <h2>📅 ${formatted}</h2>
+        <div style="margin-top:16px">${evHtml}</div>
+        <div class="modal-actions">
+          <button class="btn btn-outline" onclick="closeModal()">Close</button>
+          <button class="btn btn-primary" onclick="closeModal();openAddEvent('${dateStr}')">+ Add Event</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function deleteEvent(id) {
+  calendarData.events = calendarData.events.filter(e => e.id !== id);
+  closeModal();
+  renderAll();
+  showToast('Event removed');
+}
+
+// ── Share Modal ──
+function openShareModal() {
+  const code = calendarData.id;
+  const link = `https://friendcal.app/join/${code}`;
+  document.getElementById('modal-root').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+      <div class="modal">
+        <h2>🔗 Share This Calendar</h2>
+        <p style="color:var(--text-dim);font-size:14px;margin-bottom:20px">Share this code or link with friends so they can join your calendar.</p>
+        <div class="share-box">
+          <div style="font-size:12px;color:var(--text-dim);text-transform:uppercase;letter-spacing:2px;font-weight:600">Calendar Access Code</div>
+          <div class="share-code">${code}</div>
+          <button class="btn btn-primary" style="margin:0 auto" onclick="copyText('${code}')">📋 Copy Code</button>
+          <div style="margin-top:16px;font-size:12px;color:var(--text-dim)">Or share the direct link:</div>
+          <div class="share-link">${link}</div>
+          <button class="btn btn-outline btn-sm" style="margin:8px auto 0" onclick="copyText('${link}')">Copy Link</button>
+        </div>
+        <div style="margin-top:20px;padding:14px;background:var(--surface2);border-radius:10px">
+          <div style="font-weight:600;font-size:14px;margin-bottom:6px">📧 Invite via message</div>
+          <div style="display:flex;gap:8px">
+            <input id="invite-email" placeholder="Friend's email or phone" style="flex:1;padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit">
+            <button class="btn btn-gold btn-sm" onclick="sendInvite()">Send</button>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-outline" onclick="closeModal()">Done</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function openJoinModal() {
+  document.getElementById('modal-root').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+      <div class="modal">
+        <h2>📥 Join a Calendar</h2>
+        <p style="color:var(--text-dim);font-size:14px;margin-bottom:16px">Enter the access code shared by your friend to join their calendar.</p>
+        <label>Access Code</label>
+        <input id="join-code" placeholder="XXXX-XXXX" style="font-size:24px;text-align:center;letter-spacing:4px;font-weight:700;font-family:monospace">
+        <div class="modal-actions">
+          <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-primary" onclick="joinCalendar()">Join Calendar</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function joinCalendar() {
+  const code = document.getElementById('join-code').value.trim();
+  if (!code) return showToast('Please enter a code');
+  if (code.toUpperCase() === calendarData.id) {
+    closeModal();
+    showToast('✅ You\u0027re already in this calendar!');
+  } else {
+    closeModal();
+    showToast('🔍 Calendar not found — in a real app this would sync with a server');
+  }
+}
+
+// ── Add Member Modal ──
+function openAddMember() {
+  document.getElementById('modal-root').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+      <div class="modal">
+        <h2>👤 Add Group Member</h2>
+        <label>Name</label>
+        <input id="m-name" placeholder="Friend's name">
+        <label>Birthday (optional)</label>
+        <input id="m-bday" type="date">
+        <div class="modal-actions">
+          <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-primary" onclick="saveMember()">Add Member</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function saveMember() {
+  const name = document.getElementById('m-name').value.trim();
+  const bday = document.getElementById('m-bday').value;
+  if (!name) return showToast('Please enter a name');
+
+  const color = COLORS[calendarData.members.length % COLORS.length];
+  calendarData.members.push({ name, birthday: bday || null, color });
+
+  // Auto-create birthday event if birthday provided
+  if (bday) {
+    calendarData.events.push({
+      id: nextEventId++,
+      title: `${name}'s Birthday 🎂`,
+      date: bday,
+      type: 'birthday',
+      desc: 'Happy Birthday!',
+      creator: 'System'
+    });
+  }
+
+  closeModal();
+  renderAll();
+  showToast(`✅ ${name} added to the group!`);
+}
+
+// ── Utilities ──
+function copyText(text) {
+  navigator.clipboard.writeText(text).then(() => showToast('📋 Copied to clipboard!')).catch(() => {
+    // Fallback
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); document.body.removeChild(ta);
+    showToast('📋 Copied to clipboard!');
+  });
+}
+
+function sendInvite() {
+  const val = document.getElementById('invite-email').value.trim();
+  if (!val) return;
+  showToast(`📧 Invite sent to ${val}!`);
+  document.getElementById('invite-email').value = '';
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast-root');
+  el.innerHTML = `<div class="copied-toast">${msg}</div>`;
+  setTimeout(() => el.innerHTML = '', 2500);
+}
+
+// ══════════════════════════════════════════
+// RENDER ALL
+// ══════════════════════════════════════════
+function renderAll() {
+  renderCalendar();
+  renderMembers();
+  renderReminders();
+  renderNotifications();
+}
+
+renderAll();
+</script>
+</body>
+</html>
